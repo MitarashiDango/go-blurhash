@@ -2,6 +2,14 @@ package blurhash
 
 import "math"
 
+var sRGBToLinearTable = func() [256]float64 {
+	var table [256]float64
+	for i := range table {
+		table[i] = sRGBToLinear(i)
+	}
+	return table
+}()
+
 func sRGBToLinear(value int) float64 {
 	v := float64(value) / 255.0
 	if v <= 0.04045 {

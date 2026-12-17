@@ -9,28 +9,39 @@ import (
 // Encode generates a Blurhash string from pixel data.
 //
 // pixels is a flat array of RGB values in row-major order (length = width * height * 3).
+// width and height must both be positive.
 // xComponents and yComponents control the level of detail (1-9 each).
 func Encode(pixels []byte, width, height, xComponents, yComponents int) (string, error) {
 	if xComponents < 1 || xComponents > 9 || yComponents < 1 || yComponents > 9 {
 		return "", fmt.Errorf("components must be between 1 and 9, got x=%d y=%d", xComponents, yComponents)
 	}
-	if len(pixels) != width*height*3 {
-		return "", fmt.Errorf("pixel data length mismatch: expected %d, got %d", width*height*3, len(pixels))
+	if width <= 0 || height <= 0 {
+		return "", fmt.Errorf("image dimensions must be positive, got width=%d height=%d", width, height)
+	}
+	if width > math.MaxInt/3/height {
+		return "", fmt.Errorf("image dimensions too large: width=%d height=%d", width, height)
+	}
+	if expected := width * height * 3; len(pixels) != expected {
+		return "", fmt.Errorf("pixel data length mismatch: expected %d, got %d", expected, len(pixels))
 	}
 
 	factors := make([][3]float64, xComponents*yComponents)
+	cosX := make([]float64, width)
 
-	for j := range yComponents {
-		for i := range xComponents {
+	for i := range xComponents {
+		for x := range width {
+			cosX[x] = math.Cos(math.Pi * float64(i) * float64(x) / float64(width))
+		}
+		for j := range yComponents {
 			var r, g, b float64
 			for y := range height {
-				for x := range width {
-					basis := math.Cos(math.Pi*float64(i)*float64(x)/float64(width)) *
-						math.Cos(math.Pi*float64(j)*float64(y)/float64(height))
+				cosY := math.Cos(math.Pi * float64(j) * float64(y) / float64(height))
+				for x, cx := range cosX {
+					basis := cx * cosY
 					idx := (y*width + x) * 3
-					r += basis * sRGBToLinear(int(pixels[idx]))
-					g += basis * sRGBToLinear(int(pixels[idx+1]))
-					b += basis * sRGBToLinear(int(pixels[idx+2]))
+					r += basis * sRGBToLinearTable[pixels[idx]]
+					g += basis * sRGBToLinearTable[pixels[idx+1]]
+					b += basis * sRGBToLinearTable[pixels[idx+2]]
 				}
 			}
 			scale := 1.0 / float64(width*height)
