@@ -29,6 +29,9 @@ func TestEncodeImage_MatchesEncode(t *testing.T) {
 
 	rgba64 := image.NewRGBA64(crop)
 	rgba64.SetRGBA64(-2, 3, color.RGBA64{R: 0x1234, G: 0x5678, B: 0x9abc, A: 0xffff})
+	negativeAC := image.NewGray(image.Rect(0, 0, 4, 1))
+	negativeAC.SetGray(3, 0, color.Gray{Y: 255})
+
 	tests := []struct {
 		name         string
 		img          image.Image
@@ -37,6 +40,7 @@ func TestEncodeImage_MatchesEncode(t *testing.T) {
 		{"RGBA", rgba.SubImage(crop), 4, 3},
 		{"opaque NRGBA", opaque.SubImage(crop), 9, 9},
 		{"Gray", gray.SubImage(crop), 1, 1},
+		{"negative AC", negativeAC, 2, 1},
 		{"YCbCr", ycbcr.SubImage(image.Rect(1, 1, 4, 3)), 4, 3},
 		{"RGBA64", rgba64, 3, 4},
 		{"generic", struct{ image.Image }{rgba64}, 9, 9},
