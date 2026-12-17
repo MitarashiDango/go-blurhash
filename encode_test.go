@@ -1,50 +1,55 @@
 package blurhash
 
 import (
+	"bytes"
+	"fmt"
+	"math"
+	"math/rand/v2"
 	"testing"
 )
 
-func TestEncode_SolidColor(t *testing.T) {
-	// 2x2 solid red image
-	pixels := []byte{
-		255, 0, 0, 255, 0, 0,
-		255, 0, 0, 255, 0, 0,
-	}
-	hash, err := Encode(pixels, 2, 2, 1, 1)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if hash == "" {
-		t.Fatal("expected non-empty hash")
-	}
-	// 1x1 components: size flag (1 char) + quantised max (1 char) + DC (4 chars) = 6 chars
-	if len(hash) != 6 {
-		t.Errorf("expected hash length 6, got %d: %s", len(hash), hash)
-	}
-}
-
 func TestEncode_KnownHash(t *testing.T) {
-	// 4x4 solid white image should produce a known deterministic hash
-	width, height := 4, 4
-	pixels := make([]byte, width*height*3)
-	for i := range pixels {
-		pixels[i] = 255
+	gradient := make([]byte, 8*8*3)
+	for i := range gradient {
+		gradient[i] = byte(i)
 	}
-	hash, err := Encode(pixels, width, height, 4, 3)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	colors := []byte{
+		255, 0, 0, 0, 255, 0,
+		0, 0, 255, 10, 11, 12,
+		128, 64, 32, 255, 255, 255,
 	}
-	// With all-white pixels, all AC components should be zero
-	// Hash should be deterministic
-	if hash == "" {
-		t.Fatal("expected non-empty hash")
+
+	tests := []struct {
+		name          string
+		pixels        []byte
+		width, height int
+		xComp, yComp  int
+		want          string
+	}{
+		{"single pixel", []byte{0, 0, 0}, 1, 1, 1, 1, "000000"},
+		{"red", bytes.Repeat([]byte{255, 0, 0}, 4), 2, 2, 1, 1, "00TI:j"},
+		{"white", bytes.Repeat([]byte{255}, 4*4*3), 4, 4, 4, 3, "L~TSUA~qfQ~q~q%MfQ%MfQfQfQfQ"},
+		{"portrait", colors, 2, 3, 2, 3, "J+I=43}1%Z[{%S[,"},
+		{"landscape", colors, 3, 2, 3, 2, "BuI=43=9*K~q}${1"},
+		{"gradient/1x1", gradient, 8, 8, 1, 1, "00C?v2"},
+		{"gradient/2x2", gradient, 8, 8, 2, 2, "ARC?v2t700WB"},
+		{"gradient/4x3", gradient, 8, 8, 4, 3, "LRC?v2t7WBxu00WBj[RjWBj[j[ay"},
+		{"gradient/9x9", gradient, 8, 8, 9, 9,
+			"|RC?v2t7WBxuWBxuWBxvWB00WBj[Rjj[Rjj[Rjj[WBj[j[ayj[ayj[ayj[x]j[ayofayofayofay" +
+				"IUayj[WBj[WBj[WBj[%Mj[ayofayofayofayIAayj[WBj[WBj[WBj[-;j[ayofayofayofayD%axj[WBj[WBj[WBj["},
 	}
-	// 4x3 components: 6 + (4*3-1)*2 = 6 + 22 = 28 chars
-	expectedLen := 6 + 2*(4*3-1)
-	if len(hash) != expectedLen {
-		t.Errorf("expected hash length %d, got %d: %s", expectedLen, len(hash), hash)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Encode(tt.pixels, tt.width, tt.height, tt.xComp, tt.yComp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("Encode() = %q, want %q", got, tt.want)
+			}
+		})
 	}
-	t.Logf("white 4x4 (4x3 components) hash: %s", hash)
 }
 
 func TestEncode_InvalidComponents(t *testing.T) {
@@ -60,6 +65,30 @@ func TestEncode_InvalidComponents(t *testing.T) {
 	}
 }
 
+func TestEncode_InvalidDimensions(t *testing.T) {
+	tests := []struct {
+		name          string
+		width, height int
+		pixels        []byte
+	}{
+		{"zero width", 0, 1, nil},
+		{"zero height", 1, 0, nil},
+		{"negative width", -1, 1, nil},
+		{"negative height", 1, -1, nil},
+		{"both negative", -1, -1, []byte{0, 0, 0}},
+		{"pixel count overflow", 4, math.MaxInt/2 + 1, nil},
+		{"byte count overflow", 2, math.MaxInt/3 + 1, []byte{0, 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hash, err := Encode(tt.pixels, tt.width, tt.height, 1, 1)
+			if err == nil || hash != "" {
+				t.Errorf("Encode() = %q, %v, want empty hash and an error", hash, err)
+			}
+		})
+	}
+}
+
 func TestEncode_PixelLengthMismatch(t *testing.T) {
 	pixels := make([]byte, 5) // wrong size for 2x2
 	_, err := Encode(pixels, 2, 2, 1, 1)
@@ -68,31 +97,29 @@ func TestEncode_PixelLengthMismatch(t *testing.T) {
 	}
 }
 
-func TestEncode_HashLength(t *testing.T) {
-	// Hash length should be 6 + 2*(xComponents*yComponents - 1)
-	tests := []struct {
-		xComp, yComp int
+func BenchmarkEncode(b *testing.B) {
+	sizes := []struct {
+		width, height int
 	}{
-		{1, 1},
-		{2, 2},
-		{4, 3},
-		{9, 9},
+		{32, 24},
+		{640, 480},
+		{1920, 1080},
+		{4000, 3000},
 	}
+	for _, size := range sizes {
+		b.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(b *testing.B) {
+			pixels := make([]byte, size.width*size.height*3)
+			rng := rand.New(rand.NewPCG(17, 93))
+			for i := range pixels {
+				pixels[i] = byte(rng.Uint32())
+			}
 
-	for _, tt := range tests {
-		width, height := 8, 8
-		pixels := make([]byte, width*height*3)
-		for i := range pixels {
-			pixels[i] = byte(i % 256)
-		}
-		hash, err := Encode(pixels, width, height, tt.xComp, tt.yComp)
-		if err != nil {
-			t.Fatalf("xComp=%d yComp=%d: unexpected error: %v", tt.xComp, tt.yComp, err)
-		}
-		expectedLen := 6 + 2*(tt.xComp*tt.yComp-1)
-		if len(hash) != expectedLen {
-			t.Errorf("xComp=%d yComp=%d: expected length %d, got %d: %s",
-				tt.xComp, tt.yComp, expectedLen, len(hash), hash)
-		}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := Encode(pixels, size.width, size.height, 4, 3); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
