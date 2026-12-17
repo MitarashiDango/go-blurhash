@@ -90,6 +90,7 @@ func (e encoder) encodeFactors(factors [][3]float64) string {
 	}
 
 	var buf strings.Builder
+	buf.Grow(4 + 2*len(factors))
 
 	// Size flag
 	sizeFlag := (e.xComponents - 1) + (e.yComponents-1)*9
