@@ -59,11 +59,27 @@ func TestEncodeDC(t *testing.T) {
 	}
 }
 
-func TestEncodeAC_Range(t *testing.T) {
-	// AC value should be in range [0, 18*19*19+18*19+18 = 6858]
-	got := encodeAC(0, 0, 0, 1.0)
-	if got < 0 || got > 18*19*19+18*19+18 {
-		t.Errorf("encodeAC(0,0,0,1.0) = %d, out of range", got)
+func TestEncodeAC_Quantization(t *testing.T) {
+	tests := []struct {
+		name         string
+		r, g, b      float64
+		maximumValue float64
+		want         int
+	}{
+		{"zero", 0, 0, 0, 1, 3429},
+		{"minimum", -1, -1, -1, 1, 0},
+		{"maximum", 1, 1, 1, 1, 6858},
+		{"mixed signs", -1, 0, 1, 1, 189},
+		{"round half up", 0.125, -0.125, 0, 0.5, 5158},
+		{"clamp", 1, -1, 0, 0.5, 6507},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := encodeAC(tt.r, tt.g, tt.b, tt.maximumValue)
+			if got != tt.want {
+				t.Errorf("encodeAC(%g, %g, %g, %g) = %d, want %d", tt.r, tt.g, tt.b, tt.maximumValue, got, tt.want)
+			}
+		})
 	}
 }
 

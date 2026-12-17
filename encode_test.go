@@ -29,6 +29,7 @@ func TestEncode_KnownHash(t *testing.T) {
 		{"single pixel", []byte{0, 0, 0}, 1, 1, 1, 1, "000000"},
 		{"red", bytes.Repeat([]byte{255, 0, 0}, 4), 2, 2, 1, 1, "00TI:j"},
 		{"white", bytes.Repeat([]byte{255}, 4*4*3), 4, 4, 4, 3, "L~TSUA~qfQ~q~q%MfQ%MfQfQfQfQ"},
+		{"negative AC", []byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255}, 4, 1, 2, 1, "1wF$Y700"},
 		{"portrait", colors, 2, 3, 2, 3, "J+I=43}1%Z[{%S[,"},
 		{"landscape", colors, 3, 2, 3, 2, "BuI=43=9*K~q}${1"},
 		{"gradient/1x1", gradient, 8, 8, 1, 1, "00C?v2"},
